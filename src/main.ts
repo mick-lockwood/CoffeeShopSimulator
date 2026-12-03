@@ -32,4 +32,6 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-void bootstrap();
+bootstrap().catch((err) => {
+  console.error('[Dialed In] Failed to initialise PixiJS v8 workbench:', err);
+});

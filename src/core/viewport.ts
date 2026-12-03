@@ -15,12 +15,6 @@ export function createViewport(app: Application): ViewportController {
   const stageRoot = new Container();
   stageRoot.label = 'stageRoot';
 
-  const maskGraphics = new Graphics()
-    .rect(0, 0, STAGE_WIDTH, STAGE_HEIGHT)
-    .fill({ color: 0xffffff });
-  stageRoot.addChild(maskGraphics);
-  stageRoot.mask = maskGraphics;
-
   const letterboxLayer = new Graphics();
   letterboxLayer.label = 'letterboxFrame';
 
@@ -28,8 +22,9 @@ export function createViewport(app: Application): ViewportController {
   app.stage.addChild(letterboxLayer);
 
   const resize = (): void => {
-    const viewW = app.renderer.width;
-    const viewH = app.renderer.height;
+    // Use logical screen dimensions (CSS pixels), NOT physical renderer buffer pixels
+    const viewW = Math.max(1, app.screen.width);
+    const viewH = Math.max(1, app.screen.height);
     const scale = Math.min(viewW / STAGE_WIDTH, viewH / STAGE_HEIGHT);
 
     stageRoot.scale.set(scale);
@@ -44,7 +39,6 @@ export function createViewport(app: Application): ViewportController {
     const frameH = STAGE_HEIGHT * scale;
 
     letterboxLayer.clear();
-    // Subtle dark bevel around the 16:9 viewport edges
     if (frameX > 0) {
       letterboxLayer
         .rect(0, 0, frameX, viewH)
@@ -63,6 +57,7 @@ export function createViewport(app: Application): ViewportController {
   };
 
   resize();
+  app.renderer.on('resize', resize);
   window.addEventListener('resize', resize);
 
   return { stageRoot, letterboxLayer, resize };

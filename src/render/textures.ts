@@ -1,4 +1,4 @@
-import { Texture } from 'pixi.js';
+import { CanvasSource, Texture } from 'pixi.js';
 
 export interface ProceduralTextures {
   readonly paperGrain: Texture;
@@ -14,6 +14,14 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D context unavailable for procedural textures');
   return [canvas, ctx];
+}
+
+function canvasToTexture(canvas: HTMLCanvasElement, repeat = false): Texture {
+  const source = new CanvasSource({
+    resource: canvas,
+    addressMode: repeat ? 'repeat' : 'clamp-to-edge',
+  });
+  return new Texture({ source });
 }
 
 /**
@@ -63,9 +71,9 @@ export function createProceduralTextures(): ProceduralTextures {
   sCtx.fill();
 
   return {
-    paperGrain: Texture.from(paperCanvas),
-    walnutTimber: Texture.from(woodCanvas),
-    softCircle: Texture.from(circleCanvas),
-    groundSpeck: Texture.from(speckCanvas),
+    paperGrain: canvasToTexture(paperCanvas, true),
+    walnutTimber: canvasToTexture(woodCanvas, true),
+    softCircle: canvasToTexture(circleCanvas, false),
+    groundSpeck: canvasToTexture(speckCanvas, false),
   };
 }
