@@ -22,7 +22,6 @@ export function createViewport(app: Application): ViewportController {
   app.stage.addChild(letterboxLayer);
 
   const resize = (): void => {
-    // Use logical screen dimensions (CSS pixels), NOT physical renderer buffer pixels
     const viewW = Math.max(1, app.screen.width);
     const viewH = Math.max(1, app.screen.height);
     const scale = Math.min(viewW / STAGE_WIDTH, viewH / STAGE_HEIGHT);
@@ -57,8 +56,9 @@ export function createViewport(app: Application): ViewportController {
   };
 
   resize();
-  app.renderer.on('resize', resize);
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', () => {
+    requestAnimationFrame(resize);
+  });
 
   return { stageRoot, letterboxLayer, resize };
 }
