@@ -13,7 +13,7 @@ export interface PortafilterAnchor {
 
 /**
  * Draggable Bottomless Portafilter (brushed steel basket + turned walnut handle).
- * Drag across the workbench to snap onto the grinder fork, prep mat, group head, or knock-box.
+ * Automatically hides while docked in top-down PrepMatView or twist-lock EspressoMachineView.
  */
 export class PortafilterView extends Container {
   private readonly sim: WorkbenchSim;
@@ -34,12 +34,10 @@ export class PortafilterView extends Container {
     this.eventMode = 'static';
     this.cursor = 'grab';
 
-    // Contact shadow
     const shadow = new Graphics()
       .ellipse(26, 22, 92, 16)
       .fill({ color: PALETTE.espressoDark, alpha: 0.25 });
 
-    // Stainless basket & locking ears
     const ears = new Graphics()
       .roundRect(-52, -14, 104, 12, 4)
       .fill({ color: PALETTE.steelMid })
@@ -49,7 +47,6 @@ export class PortafilterView extends Container {
       .fill({ color: PALETTE.steelLight })
       .stroke({ width: 2.5, color: PALETTE.steelDark });
 
-    // Brass collar + turned walnut handle
     const collar = new Graphics()
       .roundRect(36, -10, 18, 20, 4)
       .fill({ color: PALETTE.brassMid })
@@ -73,14 +70,26 @@ export class PortafilterView extends Container {
     this.position.set(initial.x, initial.y);
 
     this.on('pointerdown', (e: FederatedPointerEvent) => {
-      if (this.sim.state.extraction.isActive || !this.parent) return;
-      const parentPos = this.parent.toLocal(e.global);
-      this.dragging = true;
-      this.cursor = 'grabbing';
+      this.startExternalDrag(e);
+    });
+  }
+
+  /** Starts dragging from either the side-view portafilter or the top-down prep-mat handle. */
+  startExternalDrag(e: FederatedPointerEvent): void {
+    if (this.sim.state.extraction.isActive || !this.parent) return;
+    const parentPos = this.parent.toLocal(e.global);
+    this.visible = true;
+    if (this.sim.state.portafilter.location === 'prep-mat') {
+      this.position.set(parentPos.x, parentPos.y);
+      this.dragOffsetX = 0;
+      this.dragOffsetY = 0;
+    } else {
       this.dragOffsetX = this.x - parentPos.x;
       this.dragOffsetY = this.y - parentPos.y;
-      squashStretch(this, 0.08, 0.2);
-    });
+    }
+    this.dragging = true;
+    this.cursor = 'grabbing';
+    squashStretch(this, 0.08, 0.2);
   }
 
   handleGlobalPointerMove(globalX: number, globalY: number): void {
@@ -94,7 +103,6 @@ export class PortafilterView extends Container {
     this.dragging = false;
     this.cursor = 'grab';
 
-    // Snap to closest valid station anchor
     let best = this.getAnchor(this.sim.state.portafilter.location);
     let bestDist = Infinity;
     for (const anchor of this.anchors) {
@@ -124,8 +132,9 @@ export class PortafilterView extends Container {
 
   sync(): void {
     const { portafilter } = this.sim.state;
-    // Hide the free-floating portafilter while it is mounted on the machine's interactive twist-lock group head
-    this.visible = portafilter.location !== 'group-head' || this.dragging;
+    const dockedInSpecialView =
+      portafilter.location === 'group-head' || portafilter.location === 'prep-mat';
+    this.visible = !dockedInSpecialView || this.dragging;
 
     const puck = portafilter.puck;
     this.basketFillGfx.clear();
