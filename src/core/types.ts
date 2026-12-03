@@ -11,11 +11,8 @@ export interface Bean {
   readonly process: 'washed' | 'natural' | 'honey' | 'anaerobic';
   readonly roast: RoastLevel;
   readonly tastingNotes: readonly string[];
-  /** Ideal grind dial position (1 = finest, 100 = coarsest). */
   readonly idealGrindSetting: Record<BrewMethod, number>;
-  /** Solubility modifier affecting extraction speed (0.85–1.15). */
   readonly solubility: number;
-  /** Wholesale cost per 1000g in cents (AUD). */
   readonly costPerKgCents: number;
   readonly unlockCostCents: number;
 }
@@ -66,10 +63,8 @@ export type StreamPhase =
 
 export interface PuckClump {
   readonly id: number;
-  /** Normalised polar coordinates inside the basket (-1..1). */
   readonly x: number;
   readonly y: number;
-  /** 0 = broken & level, 1 = dense clump. */
   severity: number;
   readonly radius: number;
 }
@@ -78,13 +73,9 @@ export interface PuckState {
   beanId: string | null;
   doseGrams: number;
   grindSetting: number;
-  /** 0 = heavily clumped, 1 = evenly distributed via WDT. */
   distributionScore: number;
-  /** 0 = untamped, 1 = ideal tamp compression. */
   tampCompression: number;
-  /** Degrees off-level (-15 to +15); magnitude drives channelling. */
   tampTiltDeg: number;
-  /** Derived 0–1 probability/severity of channelling jets during pull. */
   channellingRisk: number;
   isSpent: boolean;
   clumps: PuckClump[];
@@ -100,9 +91,7 @@ export interface ExtractionState {
   yieldGrams: number;
   streamPhase: StreamPhase;
   channellingIntensity: number;
-  /** Calculated extraction yield percentage (ideal ~18–22%). */
   extractionYieldPct: number;
-  /** Balance score: -1 = sour/under-extracted, 0 = sweet spot, +1 = bitter/over-extracted. */
   flavourBalance: number;
   pourOver: {
     filterRinsed: boolean;
@@ -110,6 +99,24 @@ export interface ExtractionState {
     slurryLevelMl: number;
     concentricCoverage: number;
   } | null;
+}
+
+export interface PourOverStationState {
+  filterPlaced: boolean;
+  filterRinsed: boolean;
+  rinseWaterMl: number;
+  beanId: string | null;
+  doseGrams: number;
+  grindSetting: number;
+  waterPouredGrams: number;
+  yieldGrams: number;
+  slurryLevelMl: number;
+  bloomProgress: number;
+  concentricCoverage: number;
+  elapsedSec: number;
+  isPouring: boolean;
+  kettleTempC: number;
+  completed: boolean;
 }
 
 export type PortafilterLocation =
@@ -121,13 +128,14 @@ export type PortafilterLocation =
 
 export interface ShotTastingSlip {
   readonly beanName: string;
+  readonly drinkTitle?: string;
   readonly doseGrams: number;
   readonly yieldGrams: number;
   readonly elapsedSec: number;
   readonly ratioLabel: string;
   readonly extractionYieldPct: number;
   readonly flavourBalance: number;
-  readonly qualityScore: number; // 0–100
+  readonly qualityScore: number;
   readonly verdict: string;
   readonly notes: readonly string[];
   readonly channellingDetected: boolean;
@@ -156,7 +164,7 @@ export interface StationState {
   portafilter: {
     location: PortafilterLocation;
     lockedInGroupHead: boolean;
-    lockTwistProgress: number; // 0 = inserted, 1 = fully locked
+    lockTwistProgress: number;
     puck: PuckState;
   };
   dripTrayScale: {
@@ -166,13 +174,18 @@ export interface StationState {
   };
   steamWand: {
     purgedRecently: boolean;
+    purgeBurstTimer: number;
     steamOpen: boolean;
     pitcherMilkType: MilkType;
+    pitcherVolumeMl: number;
     milkTempC: number;
     microfoamQuality: number;
     vortexStability: number;
+    tipDepthNorm: number; // 0 = above surface (splashing), 0.35–0.65 = sweet spot, 1 = buried
+    tipAngleNorm: number; // -1..1 horizontal offset (0.25–0.65 = swirling vortex)
     scorched: boolean;
   };
+  pourOverStation: PourOverStationState;
   extraction: ExtractionState;
   lastTastingSlip: ShotTastingSlip | null;
   stock: {

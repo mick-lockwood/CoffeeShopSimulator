@@ -1,9 +1,18 @@
 import { BREW_CONSTANTS } from '../core/constants';
 import type { EventBus } from '../core/eventBus';
-import type { PortafilterLocation, StationState } from '../core/types';
+import type { MilkType, PortafilterLocation, StationState } from '../core/types';
 import { BEANS } from '../data/beans';
+import { evaluateLongBlack, evaluateMilkDrink, evaluatePourOver } from './drinkEvaluator';
 import { startEspressoShot, stepEspressoExtraction, stopEspressoShot } from './espressoSim';
 import { loadHopperFromBenchScale, setGrindSetting, stepGrinder } from './grinderSim';
+import {
+  applyKettlePourStep,
+  createInitialPourOverState,
+  dosePourOverGrounds,
+  placePaperFilter,
+  resetPourOver,
+  stepPourOverDrawdown,
+} from './pourOverSim';
 import { applyTampStep, applyWdtScrub, createEmptyPuck, populateFreshClumps } from './puckSim';
 import {
   addBeansToBenchScale,
@@ -13,6 +22,14 @@ import {
   tareBenchScale,
   tareDripTrayScale,
 } from './scaleSim';
+import {
+  emptyMilkPitcher,
+  fillMilkPitcher,
+  purgeSteamWand,
+  setSteamOpen,
+  setSteamTipPosition,
+  stepMilkSteaming,
+} from './steamSim';
 
 export function createInitialStationState(): StationState {
   const defaultBean = BEANS[0];
@@ -32,7 +49,7 @@ export function createInitialStationState(): StationState {
     grinder: {
       activeBeanId: defaultBean.id,
       hopperGrams: 0,
-      grindSetting: 26, // Slightly off ideal (24) so dialing-in matters immediately
+      grindSetting: 26,
       isGrinding: false,
       groundBufferGrams: 0,
     },
@@ -49,13 +66,18 @@ export function createInitialStationState(): StationState {
     },
     steamWand: {
       purgedRecently: false,
+      purgeBurstTimer: 0,
       steamOpen: false,
       pitcherMilkType: 'none',
+      pitcherVolumeMl: 0,
       milkTempC: 4,
       microfoamQuality: 0,
       vortexStability: 0,
+      tipDepthNorm: 0.5,
+      tipAngleNorm: 0.4,
       scorched: false,
     },
+    pourOverStation: createInitialPourOverState(),
     extraction: {
       method: 'espresso',
       isActive: false,
@@ -72,17 +94,8 @@ export function createInitialStationState(): StationState {
     },
     lastTastingSlip: null,
     stock: {
-      beansGrams: {
-        'house-hills': 1000,
-        'ethiopia-guji': 500,
-        'colombia-huila': 500,
-      },
-      milkMl: {
-        'full-cream': 2000,
-        oat: 1000,
-        soy: 1000,
-        almond: 1000,
-      },
+      beansGrams: { 'house-hills': 1000, 'ethiopia-guji': 500, 'colombia-huila': 500 },
+      milkMl: { 'full-cream': 2000, oat: 1000, soy: 1000, almond: 1000 },
       paperFilters: 50,
     },
     cleanliness: {
@@ -135,8 +148,7 @@ export class WorkbenchSim {
 
   cycleActiveBean(): void {
     const idx = BEANS.findIndex((b) => b.id === this.state.grinder.activeBeanId);
-    const next = BEANS[(idx + 1) % BEANS.length];
-    this.state.grinder.activeBeanId = next.id;
+    this.state.grinder.activeBeanId = BEANS[(idx + 1) % BEANS.length].id;
   }
 
   toggleGrind(): boolean {
@@ -154,7 +166,7 @@ export class WorkbenchSim {
       return false;
     }
     if (grinder.hopperGrams <= 0.1) {
-      this.bus.emit('ui:toast', { message: 'Weigh & transfer beans to the hopper first.' });
+      this.bus.emit('ui:toast', { message: 'Weigh & drag beans to the hopper first.' });
       return false;
     }
     grinder.isGrinding = true;
@@ -241,6 +253,87 @@ export class WorkbenchSim {
     this.bus.emit('portafilter:knocked', { hadSpentPuck: hadPuck });
   }
 
+  // --- Phase 2: Milk Steaming & Cup Assembly ---
+  purgeWand(): void {
+    purgeSteamWand(this.state);
+    this.bus.emit('ui:toast', { message: 'Steam wand purged — condensation cleared.' });
+  }
+
+  fillPitcher(milk: Exclude<MilkType, 'none'>): void {
+    if (fillMilkPitcher(this.state, milk)) {
+      this.bus.emit('ui:toast', { message: `Filled pitcher with ${milk.replace('-', ' ')} milk.` });
+    }
+  }
+
+  toggleSteamValve(): void {
+    setSteamOpen(this.state, !this.state.steamWand.steamOpen);
+  }
+
+  updateSteamTip(depthNorm: number, angleNorm: number): void {
+    setSteamTipPosition(this.state, depthNorm, angleNorm);
+  }
+
+  pourMilkIntoEspresso(): void {
+    if (this.state.extraction.yieldGrams < 10) {
+      this.bus.emit('ui:toast', { message: 'Pull an espresso shot before pouring milk.' });
+      return;
+    }
+    if (this.state.steamWand.pitcherMilkType === 'none' || this.state.steamWand.milkTempC < 35) {
+      this.bus.emit('ui:toast', { message: 'Steam milk to 60–65°C before pouring.' });
+      return;
+    }
+    const slip = evaluateMilkDrink(this.state);
+    this.state.lastTastingSlip = slip;
+    emptyMilkPitcher(this.state);
+    this.bus.emit('shot:stopped', { slip });
+  }
+
+  finishAsLongBlack(): void {
+    if (this.state.extraction.yieldGrams < 10) {
+      this.bus.emit('ui:toast', { message: 'Pull an espresso shot first.' });
+      return;
+    }
+    const slip = evaluateLongBlack(this.state);
+    this.state.lastTastingSlip = slip;
+    this.bus.emit('shot:stopped', { slip });
+  }
+
+  // --- Phase 2: Pour-Over Brew Bar ---
+  placeFilter(): void {
+    if (placePaperFilter(this.state)) {
+      this.bus.emit('ui:toast', { message: 'Paper filter placed — swirl kettle to rinse.' });
+    }
+  }
+
+  dosePourOver(): void {
+    if (dosePourOverGrounds(this.state)) {
+      this.bus.emit('ui:toast', {
+        message: `Dosed 15.0g at dial ${this.state.pourOverStation.grindSetting}. Swirl kettle to bloom.`,
+      });
+    } else {
+      this.bus.emit('ui:toast', { message: 'Place a paper filter first.' });
+    }
+  }
+
+  kettlePourStep(dt: number, normX: number, normY: number, speedNorm: number): void {
+    applyKettlePourStep(this.state, dt, normX, normY, speedNorm);
+  }
+
+  finishPourOver(): void {
+    if (this.state.pourOverStation.yieldGrams < 30) {
+      this.bus.emit('ui:toast', { message: 'Pour water and let it draw down before tasting.' });
+      return;
+    }
+    this.state.pourOverStation.completed = true;
+    const slip = evaluatePourOver(this.state);
+    this.state.lastTastingSlip = slip;
+    this.bus.emit('shot:stopped', { slip });
+  }
+
+  resetPourOverStation(): void {
+    resetPourOver(this.state);
+  }
+
   fixedUpdate(dt: number): void {
     stepBenchScaleTimer(this.state, dt);
 
@@ -259,5 +352,7 @@ export class WorkbenchSim {
     }
 
     stepEspressoExtraction(this.state, dt);
+    stepMilkSteaming(this.state, dt);
+    stepPourOverDrawdown(this.state, dt);
   }
 }

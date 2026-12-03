@@ -89,67 +89,67 @@ export class KnockBoxAndSlipView extends Container {
     });
     this.addChild(knockBox);
 
-    // 3. Physical Unbleached Cream Tasting-Note Slip (top-right wall pin)
+    // 3. Physical Unbleached Cream Tasting-Note Slip (top-right wall pin above steam wand)
     this.slipContainer = new Container();
-    this.slipContainer.position.set(1716, 250);
-    this.slipContainer.rotation = 0.025;
+    this.slipContainer.position.set(1720, 192);
+    this.slipContainer.rotation = 0.02;
     const slipShadow = new Graphics()
-      .roundRect(-142, -162, 294, 338, 4)
+      .roundRect(-142, -138, 292, 286, 4)
       .fill({ color: PALETTE.espressoDark, alpha: 0.22 });
     const slipPaper = new Graphics()
-      .roundRect(-148, -168, 294, 338, 3)
+      .roundRect(-148, -144, 292, 286, 3)
       .fill({ color: PALETTE.creamPaper })
       .stroke({ width: 1.5, color: PALETTE.creamPaperEdge });
     const pinHead = new Graphics()
-      .circle(0, -152, 8)
+      .circle(0, -130, 8)
       .fill({ color: PALETTE.brassMid })
       .stroke({ width: 2, color: PALETTE.brassDark });
 
     this.slipHeader = new Text({
-      text: 'SHOT TASTING SLIP',
-      style: { fontFamily: FONTS.mono, fontSize: 13, fontWeight: '700', fill: PALETTE.inkMuted },
+      text: 'TASTING SLIP',
+      style: { fontFamily: FONTS.mono, fontSize: 12, fontWeight: '700', fill: PALETTE.inkMuted },
     });
     this.slipHeader.anchor.set(0.5, 0);
-    this.slipHeader.position.set(0, -132);
+    this.slipHeader.position.set(0, -112);
 
     this.slipStats = new Text({
-      text: 'Pull a shot to inspect\nextraction & tasting notes.',
+      text: 'Pull a shot or brew a V60\nto inspect tasting notes.',
       style: {
         fontFamily: FONTS.mono,
-        fontSize: 13,
+        fontSize: 12,
         fill: PALETTE.inkCharcoal,
-        lineHeight: 22,
+        lineHeight: 20,
         wordWrap: true,
         wordWrapWidth: 252,
       },
     });
-    this.slipStats.position.set(-126, -92);
+    this.slipStats.position.set(-126, -80);
 
     this.slipVerdict = new Text({
       text: '',
       style: {
         fontFamily: FONTS.display,
-        fontSize: 18,
+        fontSize: 17,
         fontWeight: '700',
         fill: PALETTE.walnutDark,
         wordWrap: true,
         wordWrapWidth: 252,
       },
     });
-    this.slipVerdict.position.set(-126, 28);
+    this.slipVerdict.position.set(-126, 20);
 
     this.slipNotes = new Text({
       text: '',
       style: {
         fontFamily: FONTS.editorial,
-        fontSize: 15,
+        fontSize: 14,
         fontStyle: 'italic',
         fill: PALETTE.inkMuted,
         wordWrap: true,
         wordWrapWidth: 252,
       },
     });
-    this.slipNotes.position.set(-126, 86);
+    this.slipNotes.position.set(-126, 72);
 
     this.slipContainer.addChild(
       slipShadow,
@@ -171,17 +171,17 @@ export class KnockBoxAndSlipView extends Container {
     const bean = getBeanById(this.sim.state.grinder.activeBeanId);
     this.chalkBeanText.text = `${bean.name} (${bean.origin})`;
     this.chalkTargetText.text =
-      `TARGET: 18.0g → 36.0g • 27–30s  |  NOTES: ${bean.tastingNotes.slice(0, 2).join(', ')}`;
+      `ESP: 18g→36g (27–30s)  |  V60: 15g→240g (DIAL ${bean.idealGrindSetting['pour-over']})`;
 
     const slip = this.sim.state.lastTastingSlip;
     if (!slip) return;
 
-    this.slipHeader.text = `SCORE ${slip.qualityScore}/100  •  ${slip.ratioLabel}`;
+    const title = slip.drinkTitle ? slip.drinkTitle.toUpperCase() : 'ESPRESSO';
+    this.slipHeader.text = `${title}  •  ${slip.qualityScore}/100`;
     this.slipStats.text =
       `BEAN:  ${slip.beanName}\n` +
       `DOSE:  ${slip.doseGrams.toFixed(1)}g   YIELD: ${slip.yieldGrams.toFixed(1)}g\n` +
-      `TIME:  ${slip.elapsedSec.toFixed(1)}s   EY: ${slip.extractionYieldPct.toFixed(1)}%\n` +
-      `FLOW:  ${slip.channellingDetected ? 'Channelled' : 'Clean Cone'}`;
+      `TIME:  ${slip.elapsedSec.toFixed(1)}s   EY: ${slip.extractionYieldPct.toFixed(1)}% (${slip.ratioLabel})`;
     this.slipVerdict.text = slip.verdict;
     this.slipNotes.text = `Notes: ${slip.notes.join(' • ')}`;
   }
