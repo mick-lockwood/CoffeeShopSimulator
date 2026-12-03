@@ -73,7 +73,7 @@ export class PortafilterView extends Container {
     this.position.set(initial.x, initial.y);
 
     this.on('pointerdown', (e: FederatedPointerEvent) => {
-      if (this.sim.state.extraction.isActive) return;
+      if (this.sim.state.extraction.isActive || !this.parent) return;
       const parentPos = this.parent.toLocal(e.global);
       this.dragging = true;
       this.cursor = 'grabbing';
@@ -84,7 +84,7 @@ export class PortafilterView extends Container {
   }
 
   handleGlobalPointerMove(globalX: number, globalY: number): void {
-    if (!this.dragging) return;
+    if (!this.dragging || !this.parent) return;
     const local = this.parent.toLocal({ x: globalX, y: globalY });
     this.position.set(local.x + this.dragOffsetX, local.y + this.dragOffsetY);
   }
